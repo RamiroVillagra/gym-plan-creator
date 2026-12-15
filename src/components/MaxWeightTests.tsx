@@ -9,8 +9,30 @@ import { es } from "date-fns/locale";
 
 // Pesos maximos (RM) por alumno y ejercicio. Se cargan desde Estadisticas ->
 // Fuerza y se usan en la planificacion para autocargar el peso por porcentaje.
+// Tambien se puede ESTIMAR el RM a partir de reps x peso, con la tabla de % 1RM.
 
 type RM = { id: string; exercise_id: string; test_date: string; value: number; notes: string | null; exercises?: { name: string } | null };
+
+// Tabla % del 1RM segun repeticiones (reps -> % del maximo)
+const RM_TABLE: [number, number][] = [
+  [1, 100], [2, 95], [3, 93], [4, 90], [5, 87], [6, 85], [7, 83], [8, 80],
+  [9, 77], [10, 75], [11, 70], [12, 67], [15, 65],
+];
+const pctForReps = (r: number): number => {
+  if (r <= 1) return 100;
+  for (let i = 0; i < RM_TABLE.length; i++) {
+    if (RM_TABLE[i][0] === r) return RM_TABLE[i][1];
+    if (RM_TABLE[i][0] > r) {
+      const [r0, p0] = RM_TABLE[i - 1]; const [r1, p1] = RM_TABLE[i];
+      return p0 + (p1 - p0) * (r - r0) / (r1 - r0);
+    }
+  }
+  return RM_TABLE[RM_TABLE.length - 1][1]; // reps > 15: se toma el ultimo %
+};
+const estimate1RM = (weight: number, reps: number): number => {
+  const pct = pctForReps(reps);
+  return pct > 0 ? Math.round(weight / (pct / 100) * 2) / 2 : weight;
+};
 
 export default function MaxWeightTests({ clientId }: { clientId: string }) {
   const queryClient = useQueryClient();
@@ -18,9 +40,14 @@ export default function MaxWeightTests({ clientId }: { clientId: string }) {
   const [exSearch, setExSearch] = useState("");
   const [exerciseId, setExerciseId] = useState("");
   const [exerciseName, setExerciseName] = useState("");
-  const [value, setValue] = useState("");
+  const [inputMode, setInputMode] = useState<"directo" | "estimar">("directo");
+  const [value, setValue] = useState("");           // RM directo (kg)
+  const [estReps, setEstReps] = useState("");        // estimar: reps
+  const [estWeight, setEstWeight] = useState("");    // estimar: peso (kg)
   const [testDate, setTestDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [notes, setNotes] = useState("");
+
+  const estRM = (estReps && estWeight) ? estimate1RM(parseFloat(estWeight) || 0, parseInt(estReps) || 0) : null;
 
   const { data: exercises } = useQuery({
     queryKey: ["strength-exercises"],
@@ -45,16 +72,26 @@ export default function MaxWeightTests({ clientId }: { clientId: string }) {
   });
 
   const resetForm = () => {
-    setExerciseId(""); setExerciseName(""); setExSearch(""); setValue("");
+    setExerciseId(""); setExerciseName(""); setExSearch(""); setInputMode("directo");
+    setValue(""); setEstReps(""); setEstWeight("");
     setTestDate(format(new Date(), "yyyy-MM-dd")); setNotes("");
   };
 
   const addRM = useMutation({
     mutationFn: async () => {
-      if (!exerciseId || !value) throw new Error("empty");
+      if (!exerciseId) throw new Error("empty");
+      let finalValue = 0; let finalNotes = notes.trim() || null;
+      if (inputMode === "directo") {
+        if (!value) throw new Error("empty");
+        finalValue = parseFloat(value) || 0;
+      } else {
+        const r = parseInt(estReps) || 0; const w = parseFloat(estWeight) || 0;
+        if (!r || !w) throw new Error("empty");
+        finalValue = estimate1RM(w, r);
+        if (!finalNotes) finalNotes = `Estimado de ${r} reps x ${w} kg`;
+      }
       const { error } = await (supabase as any).from("max_weight_tests").insert({
-        client_id: clientId, exercise_id: exerciseId, test_date: testDate,
-        value: parseFloat(value) || 0, notes: notes.trim() || null,
+        client_id: clientId, exercise_id: exerciseId, test_date: testDate, value: finalValue, notes: finalNotes,
       });
       if (error) throw error;
     },
@@ -75,6 +112,7 @@ export default function MaxWeightTests({ clientId }: { clientId: string }) {
     () => (exercises ?? []).filter(e => e.name.toLowerCase().includes(exSearch.toLowerCase())).slice(0, 8),
     [exercises, exSearch]
   );
+  const canSave = !!exerciseId && (inputMode === "directo" ? !!value : (!!estReps && !!estWeight));
 
   return (
     <div className="bg-card border border-border rounded-xl p-5 mb-8">
@@ -121,24 +159,56 @@ export default function MaxWeightTests({ clientId }: { clientId: string }) {
             )}
           </div>
 
-          <div className="flex gap-2 flex-wrap">
-            <div className="w-28">
-              <label className="text-[11px] font-medium text-muted-foreground block mb-1">Peso (kg)</label>
-              <Input type="number" step="0.5" min={0} value={value} onChange={e => setValue(e.target.value)} placeholder="0" className="h-9" />
+          {/* Modo: RM directo o estimar por reps x peso */}
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">Como cargar el RM</label>
+            <div className="flex gap-1">
+              {(["directo", "estimar"] as const).map(mm => (
+                <button key={mm} type="button" onClick={() => setInputMode(mm)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${inputMode === mm ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}>
+                  {mm === "directo" ? "RM directo" : "Estimar (reps x peso)"}
+                </button>
+              ))}
             </div>
+          </div>
+
+          <div className="flex gap-2 flex-wrap items-end">
+            {inputMode === "directo" ? (
+              <div className="w-28">
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">Peso (kg)</label>
+                <Input type="number" step="0.5" min={0} value={value} onChange={e => setValue(e.target.value)} placeholder="0" className="h-9" />
+              </div>
+            ) : (
+              <>
+                <div className="w-20">
+                  <label className="text-[11px] font-medium text-muted-foreground block mb-1">Reps</label>
+                  <Input type="number" min={1} value={estReps} onChange={e => setEstReps(e.target.value)} placeholder="0" className="h-9" />
+                </div>
+                <span className="text-xs text-muted-foreground pb-2.5">x</span>
+                <div className="w-24">
+                  <label className="text-[11px] font-medium text-muted-foreground block mb-1">Peso (kg)</label>
+                  <Input type="number" step="0.5" min={0} value={estWeight} onChange={e => setEstWeight(e.target.value)} placeholder="0" className="h-9" />
+                </div>
+                <div className="pb-1.5">
+                  <span className="text-[11px] text-muted-foreground">RM estimado: </span>
+                  <span className="text-sm font-bold text-primary">{estRM != null ? `${estRM} kg` : "—"}</span>
+                </div>
+              </>
+            )}
             <div className="w-36">
               <label className="text-[11px] font-medium text-muted-foreground block mb-1">Fecha</label>
               <Input type="date" value={testDate} onChange={e => setTestDate(e.target.value)} className="h-9" />
             </div>
-            <div className="flex-1 min-w-[10rem]">
-              <label className="text-[11px] font-medium text-muted-foreground block mb-1">Nota (opcional)</label>
-              <Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Observaciones..." className="h-9" />
-            </div>
           </div>
 
-          <button type="submit" disabled={!exerciseId || !value || addRM.isPending}
+          <div>
+            <label className="text-[11px] font-medium text-muted-foreground block mb-1">Nota (opcional)</label>
+            <Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Observaciones..." className="h-9" />
+          </div>
+
+          <button type="submit" disabled={!canSave || addRM.isPending}
             className="w-full h-9 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50">
-            Guardar RM
+            {inputMode === "estimar" && estRM != null ? `Guardar RM estimado (${estRM} kg)` : "Guardar RM"}
           </button>
         </form>
       )}
@@ -168,7 +238,7 @@ export default function MaxWeightTests({ clientId }: { clientId: string }) {
       )}
 
       <p className="text-[10px] text-muted-foreground mt-2">
-        Al planificar un ejercicio de fuerza, pode usar un % de este RM para autocargar el peso.
+        Al planificar un ejercicio de fuerza, podes usar un % de este RM para autocargar el peso.
       </p>
     </div>
   );
