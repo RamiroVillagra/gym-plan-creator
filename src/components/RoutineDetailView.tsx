@@ -63,6 +63,8 @@ export default function RoutineDetailView({ routineId = "", routineName, totalDa
   const [editMetros, setEditMetros] = useState("");        // Metros (m) — aeróbico
   const [editTiempoMin, setEditTiempoMin] = useState("");  // Tiempo: parte de minutos (editDuration = segundos)
   const [editKm, setEditKm] = useState("");                // Distancia: parte de km (editMetros = metros)
+  const [editPct, setEditPct] = useState("");              // % del RM para autocargar el peso
+
 
 
 
@@ -312,6 +314,21 @@ export default function RoutineDetailView({ routineId = "", routineName, totalDa
         }
       }
       return set;
+    },
+  });
+
+  // RM (peso maximo) mas reciente del alumno por ejercicio, para planificar por %
+  const { data: clientMaxWeights } = useQuery({
+    queryKey: ["client-max-weights", clientId],
+    enabled: editable && !!clientId,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("max_weight_tests").select("exercise_id, value, test_date")
+        .eq("client_id", clientId).order("test_date", { ascending: false });
+      if (error) throw error;
+      const map = new Map<string, number>();
+      for (const r of (data ?? []) as any[]) if (!map.has(r.exercise_id)) map.set(r.exercise_id, Number(r.value));
+      return map;
     },
   });
 
@@ -1128,6 +1145,24 @@ export default function RoutineDetailView({ routineId = "", routineName, totalDa
                                   </button>
                                 ))}
                               </div>
+                              {/* %RM: autocarga el peso como % del RM del alumno */}
+                              {clientMaxWeights?.has(re.exercise_id) && (() => {
+                                const rm = clientMaxWeights.get(re.exercise_id)!;
+                                return (
+                                  <div className="flex items-center gap-1 bg-primary/5 border border-primary/20 rounded px-1.5 h-7">
+                                    <span className="text-[10px] text-muted-foreground whitespace-nowrap">RM {rm}kg ·</span>
+                                    <Input
+                                      type="number" className="w-10 h-6 text-xs px-1" value={editPct} placeholder="%"
+                                      onChange={e => {
+                                        setEditPct(e.target.value);
+                                        const p = parseFloat(e.target.value);
+                                        if (!isNaN(p)) setEditWeight(String(Math.round(rm * p / 100 * 2) / 2));
+                                      }}
+                                    />
+                                    <span className="text-[10px] text-muted-foreground">%</span>
+                                  </div>
+                                );
+                              })()}
                               {/* Segundo input solo para seg/m/cm — el primero (kg) no cambia */}
                               {editUnit !== "kg" && (
                                 <>
@@ -1211,6 +1246,8 @@ export default function RoutineDetailView({ routineId = "", routineName, totalDa
                                 setEditSets(String(re.sets));
                                 setEditReps(String(re.reps));
                                 setEditWeight(re.weight != null ? String(re.weight) : "");
+                                setEditPct("");
+
                                 setEditUnit(re.unit ?? "kg");
                                 setEditDistance(re.distance != null ? String(re.distance) : "");
                                 setEditNotes(re.notes ?? "");

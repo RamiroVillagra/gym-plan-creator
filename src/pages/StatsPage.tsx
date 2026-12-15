@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { TrendingUp, Search, X, Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import AerobicTests from "@/components/AerobicTests";
+import MaxWeightTests from "@/components/MaxWeightTests";
+
 
 import { format, parseISO, subMonths } from "date-fns";
 import { es } from "date-fns/locale";
@@ -327,6 +329,11 @@ export default function StatsPage() {
       {/* Tests aeróbicos (solo Aeróbico) */}
       {selectedClient && statMode === "aerobico" && (
         <AerobicTests clientId={selectedClient} />
+      )}
+
+      {/* Pesos máximos (RM) — solo Fuerza */}
+      {selectedClient && statMode === "fuerza" && (
+        <MaxWeightTests clientId={selectedClient} />
       )}
 
       {/* Contenido del gráfico (solo Fuerza) */}
