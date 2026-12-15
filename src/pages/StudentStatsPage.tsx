@@ -5,6 +5,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { TrendingUp, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import MaxWeightTests from "@/components/MaxWeightTests";
+import AerobicTests from "@/components/AerobicTests";
+
 
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
@@ -80,8 +82,9 @@ export default function StudentStatsPage() {
         <h1 className="font-heading text-2xl font-bold">Mi Progresión</h1>
       </div>
 
-      {/* Pesos máximos (RM) — solo lectura */}
+      {/* Pesos máximos (RM) y tests aeróbicos — solo lectura */}
       {clientId && <MaxWeightTests clientId={clientId} readOnly />}
+      {clientId && <div className="mb-8"><AerobicTests clientId={clientId} readOnly /></div>}
 
       {/* Selector ejercicio */}
       <div className="mb-6">
