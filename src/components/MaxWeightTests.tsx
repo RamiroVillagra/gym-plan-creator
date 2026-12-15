@@ -34,7 +34,7 @@ const estimate1RM = (weight: number, reps: number): number => {
   return pct > 0 ? Math.round(weight / (pct / 100) * 2) / 2 : weight;
 };
 
-export default function MaxWeightTests({ clientId }: { clientId: string }) {
+export default function MaxWeightTests({ clientId, readOnly = false }: { clientId: string; readOnly?: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [exSearch, setExSearch] = useState("");
@@ -120,12 +120,14 @@ export default function MaxWeightTests({ clientId }: { clientId: string }) {
         <h2 className="font-heading font-semibold text-foreground flex items-center gap-2">
           <Dumbbell className="h-5 w-5 text-primary" /> Pesos maximos (RM)
         </h2>
-        <button
-          onClick={() => { setOpen(v => !v); if (!open) resetForm(); }}
-          className="inline-flex items-center gap-1 rounded-lg bg-primary text-primary-foreground px-3 h-8 text-xs font-medium hover:bg-primary/90 transition-colors"
-        >
-          <Plus className="h-3.5 w-3.5" /> {open ? "Cerrar" : "Cargar RM"}
-        </button>
+        {!readOnly && (
+          <button
+            onClick={() => { setOpen(v => !v); if (!open) resetForm(); }}
+            className="inline-flex items-center gap-1 rounded-lg bg-primary text-primary-foreground px-3 h-8 text-xs font-medium hover:bg-primary/90 transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" /> {open ? "Cerrar" : "Cargar RM"}
+          </button>
+        )}
       </div>
 
       {open && (
@@ -216,7 +218,7 @@ export default function MaxWeightTests({ clientId }: { clientId: string }) {
       {isLoading ? (
         <p className="text-sm text-muted-foreground py-6 text-center">Cargando...</p>
       ) : !rms?.length ? (
-        <p className="text-sm text-muted-foreground py-6 text-center">Sin RM cargados. Carga el primero.</p>
+        <p className="text-sm text-muted-foreground py-6 text-center">{readOnly ? "Todavia no tenes RM cargados." : "Sin RM cargados. Carga el primero."}</p>
       ) : (
         <div className="divide-y divide-border/60">
           {rms.map(r => (
@@ -229,17 +231,21 @@ export default function MaxWeightTests({ clientId }: { clientId: string }) {
                 {r.notes && <p className="text-[11px] text-muted-foreground truncate">{r.notes}</p>}
               </div>
               <span className="text-sm font-bold text-primary shrink-0">{r.value} kg</span>
-              <button onClick={() => deleteRM.mutate(r.id)} title="Eliminar" className="p-1 rounded-md hover:bg-secondary text-destructive transition-colors shrink-0">
-                <Trash2 className="h-4 w-4" />
-              </button>
+              {!readOnly && (
+                <button onClick={() => deleteRM.mutate(r.id)} title="Eliminar" className="p-1 rounded-md hover:bg-secondary text-destructive transition-colors shrink-0">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
             </div>
           ))}
         </div>
       )}
 
-      <p className="text-[10px] text-muted-foreground mt-2">
-        Al planificar un ejercicio de fuerza, podes usar un % de este RM para autocargar el peso.
-      </p>
+      {!readOnly && (
+        <p className="text-[10px] text-muted-foreground mt-2">
+          Al planificar un ejercicio de fuerza, podes usar un % de este RM para autocargar el peso.
+        </p>
+      )}
     </div>
   );
 }

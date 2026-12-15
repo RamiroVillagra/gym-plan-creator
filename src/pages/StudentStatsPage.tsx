@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { TrendingUp, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import MaxWeightTests from "@/components/MaxWeightTests";
+
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import {
@@ -77,6 +79,9 @@ export default function StudentStatsPage() {
         <TrendingUp className="h-6 w-6 text-primary" />
         <h1 className="font-heading text-2xl font-bold">Mi Progresión</h1>
       </div>
+
+      {/* Pesos máximos (RM) — solo lectura */}
+      {clientId && <MaxWeightTests clientId={clientId} readOnly />}
 
       {/* Selector ejercicio */}
       <div className="mb-6">
